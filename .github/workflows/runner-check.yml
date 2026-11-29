@@ -1,27 +1,41 @@
-# .github/workflows/runner-check.yml — 스테이징 PC의 러너가 일감을 받는지 확인 (아무것도 바꾸지 않는다)
 name: Runner check
 
 on:
-  workflow_dispatch:   # Actions 화면의 "Run workflow" 버튼으로만 실행
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   hello:
-    # 이 세 이름표를 모두 가진 러너만 이 잡을 받는다 (self-hosted·windows는 자동으로 붙는 이름표)
     runs-on: [self-hosted, windows, eduhub-staging]
     timeout-minutes: 5
     steps:
-      - name: 어느 PC, 어느 계정에서 도는지
+      - name: 1. Runner - which PC and account
         shell: powershell
         run: |
-          "PC: $env:COMPUTERNAME"
-          "계정: $(whoami)"
-          "작업 폴더: $(Get-Location)"
-          "PowerShell: $($PSVersionTable.PSVersion)"
-      - name: 배포에 필요한 것이 있는지
-        shell: cmd
+          "PC:      $env:COMPUTERNAME"
+          "Account: $(whoami)"
+          "Workdir: $(Get-Location)"
+          "PS:      $($PSVersionTable.PSVersion)"
+
+      - name: 2. Prerequisites from 7-1 step 3 - Java 21, EduHubBackend task
+        shell: powershell
         run: |
-          java -version
-          # schtasks /query /tn EduHubBackend
+          $ok = $true
+          $java = Get-Command java.exe -ErrorAction SilentlyContinue
+          if ($java) {
+            "java: $($java.Source)"
+            cmd /c "java -version 2>&1"
+          } else {
+            "java: NOT FOUND - install JDK 21 on the system PATH, then restart the runner service"
+            $ok = $false
+          }
+          $task = Get-ScheduledTask -TaskName EduHubBackend -ErrorAction SilentlyContinue
+          if ($task) {
+            "task: EduHubBackend ($($task.State)), runs as $($task.Principal.UserId)"
+          } else {
+            "task: EduHubBackend NOT FOUND (or this account cannot see it) - run scripts\register-backend-task.ps1"
+            $ok = $false
+          }
+          if (-not $ok) { exit 1 }
