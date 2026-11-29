@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +30,8 @@ class DevAccountSeederTest {
 
   private static final Instant NOW = Instant.parse("2026-11-25T01:00:00Z");
   private static final String SEED_NOS = "('E1001', 'E1002', 'A0001')";
+  // 저장소에 비밀번호 문자열을 두지 않도록 실행할 때마다 만든다
+  private static final String PASSWORD = UUID.randomUUID().toString();
 
   @Autowired private EmployeeRepository employeeRepository;
   @Autowired private PlatformTransactionManager transactionManager;
@@ -64,12 +67,12 @@ class DevAccountSeederTest {
 
   @Test
   void createsThreeAccountsWithRolesAndMatchingPassword() {
-    seeder("dev-pass").run(null);
+    seeder(PASSWORD).run(null);
     entityManager.clear();
 
     assertThat(count()).isEqualTo(3);
     for (String no : new String[] {"E1001", "E1002", "A0001"}) {
-      assertThat(encoder.matches("dev-pass", find(no).getPasswordHash())).isTrue();
+      assertThat(encoder.matches(PASSWORD, find(no).getPasswordHash())).isTrue();
       assertThat(find(no).getCreatedAt()).isEqualTo(NOW);
     }
     assertThat(find("E1001").getRole()).isEqualTo(EmployeeRole.EMPLOYEE);
@@ -87,11 +90,11 @@ class DevAccountSeederTest {
 
   @Test
   void runningTwiceKeepsThreeAccounts() {
-    seeder("dev-pass").run(null);
+    seeder(PASSWORD).run(null);
     entityManager.clear();
     String hashBefore = find("E1001").getPasswordHash();
 
-    seeder("other-pass").run(null);
+    seeder(UUID.randomUUID().toString()).run(null);
     entityManager.clear();
 
     assertThat(count()).isEqualTo(3);
@@ -102,13 +105,13 @@ class DevAccountSeederTest {
   void createsOnlyMissingAccounts() {
     employeeRepository.saveAndFlush(new Employee("E1002", "{bcrypt}x", EmployeeRole.EMPLOYEE, NOW));
 
-    seeder("dev-pass").run(null);
+    seeder(PASSWORD).run(null);
     entityManager.clear();
 
     assertThat(count()).isEqualTo(3);
     assertThat(find("E1002").getPasswordHash()).isEqualTo("{bcrypt}x");
-    assertThat(encoder.matches("dev-pass", find("E1001").getPasswordHash())).isTrue();
-    assertThat(encoder.matches("dev-pass", find("A0001").getPasswordHash())).isTrue();
+    assertThat(encoder.matches(PASSWORD, find("E1001").getPasswordHash())).isTrue();
+    assertThat(encoder.matches(PASSWORD, find("A0001").getPasswordHash())).isTrue();
   }
 
   @Test

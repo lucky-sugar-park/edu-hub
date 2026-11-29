@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Profile;
@@ -42,7 +43,7 @@ class DevAccountSeederUnitTest {
         PasswordEncoderFactories.createDelegatingPasswordEncoder(),
         Clock.fixed(Instant.parse("2026-11-25T01:00:00Z"), ZoneOffset.UTC),
         transactionManager,
-        "dev-pass");
+        UUID.randomUUID().toString());
   }
 
   @Test

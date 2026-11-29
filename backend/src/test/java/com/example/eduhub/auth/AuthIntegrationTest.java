@@ -13,6 +13,7 @@ import com.example.eduhub.course.CourseSessionRepository;
 import com.jayway.jsonpath.JsonPath;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,8 @@ class AuthIntegrationTest {
   private static final String NO_A = "T5-A";
   private static final String NO_B = "T5-B";
   private static final String NO_ADMIN = "T5-ADMIN";
-  private static final String PASSWORD = "t5-secret-pw";
+  // 저장소에 비밀번호 문자열을 두지 않도록 실행할 때마다 만든다
+  private static final String PASSWORD = UUID.randomUUID().toString();
 
   @Autowired private MockMvc mockMvc;
   @Autowired private EmployeeRepository employeeRepository;
@@ -116,7 +118,7 @@ class AuthIntegrationTest {
   @Test
   void wrongPasswordAndUnknownEmployeeGiveIdenticalResponses() throws Exception {
     String wrongPassword =
-        login(NO_A, "wrong-password")
+        login(NO_A, UUID.randomUUID().toString())
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
             .andExpect(jsonPath("$.message").value("사번 또는 비밀번호가 올바르지 않습니다"))

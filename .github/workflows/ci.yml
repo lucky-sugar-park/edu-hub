@@ -26,9 +26,8 @@ jobs:
         image: mariadb:11.4
         env:
           MARIADB_DATABASE: eduhub_test
-          MARIADB_USER: eduhub_ci
-          MARIADB_PASSWORD: ci-only-throwaway # 잡마다 새로 뜨는 CI 전용 컨테이너 계정(실제 비밀 아님)
-          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+          # 잡마다 새로 뜨고 잡이 끝나면 사라지는 컨테이너라 root 빈 비밀번호로 둔다(저장소에 비밀번호 문자열을 두지 않는다)
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
         ports:
           - 3306:3306
         options: >-
@@ -37,8 +36,8 @@ jobs:
           --health-timeout=5s
           --health-retries=20
     env:
-      DB_USERNAME: eduhub_ci
-      DB_PASSWORD: ci-only-throwaway
+      DB_USERNAME: root # 위 서비스 컨테이너의 root(빈 비밀번호)
+      DB_PASSWORD: ""
       # EDUHUB_JWT_SECRET는 주지 않는다: test 프로필(allow-random-key=true)이 무작위 키를 쓴다.
     steps:
       - uses: actions/checkout@v7
