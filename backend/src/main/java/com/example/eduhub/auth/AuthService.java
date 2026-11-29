@@ -1,5 +1,6 @@
 package com.example.eduhub.auth;
 
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,7 +33,8 @@ public class AuthService {
     this.employeeRepository = employeeRepository;
     this.passwordEncoder = passwordEncoder;
     this.tokenIssuer = tokenIssuer;
-    this.dummyHash = passwordEncoder.encode("dummy-password-for-timing");
+    // 타이밍 맞춤용 더미 해시. 아무 계정과도 맞지 않으면 되므로 기동할 때마다 무작위 값으로 만든다
+    this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
   }
 
   public LoginResponse login(String employeeNo, String password) {
