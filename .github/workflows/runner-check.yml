@@ -24,4 +24,4 @@ jobs:
         shell: cmd
         run: |
           java -version
-          schtasks /query /tn EduHubBackend
+          # schtasks /query /tn EduHubBackend
