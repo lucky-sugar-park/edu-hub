@@ -148,7 +148,10 @@ jobs:
           $ErrorActionPreference = 'Stop'
           # Must be set: the script's default WebRoot is the local dev folder (run\web)
           if (-not $env:FRONTEND_WEB_ROOT) { throw 'staging environment variable FRONTEND_WEB_ROOT is not set (Settings > Environments > staging > Environment variables)' }
-          foreach ($app in @($env:APPS | ConvertFrom-Json)) {
+          # PowerShell 5.1 ConvertFrom-Json emits a JSON array as ONE object; assign first so foreach enumerates it
+          $apps = $env:APPS | ConvertFrom-Json
+          foreach ($app in $apps) {
+            if ($app -isnot [string]) { throw "unexpected app entry type: $($app.GetType().FullName)" }
             if ($env:MODE -eq 'rollback') {
               & .\scripts\staging\deploy-frontend.ps1 -App $app -WebRoot $env:FRONTEND_WEB_ROOT -Rollback
             } else {
