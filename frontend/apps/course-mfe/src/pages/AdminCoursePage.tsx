@@ -224,11 +224,15 @@ export function AdminCoursePage() {
           )}
           {!courseOpen && (
             <Alert severity="info" sx={{ mb: 2 }}>
-              종료된 과정은 수정하거나 회차를 추가할 수 없습니다. 남은 회차는 교육이 끝난 뒤 종료합니다.
+              종료된 과정은 수정하거나 회차를 추가할 수 없습니다. 남은 회차는 교육이 끝난 뒤
+              종료합니다.
             </Alert>
           )}
 
-          <Stack direction="row" sx={{ mb: 1, alignItems: "center", justifyContent: "space-between" }}>
+          <Stack
+            direction="row"
+            sx={{ mb: 1, alignItems: "center", justifyContent: "space-between" }}
+          >
             <Typography variant="subtitle1" component="h3">
               회차
             </Typography>

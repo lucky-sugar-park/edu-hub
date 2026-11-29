@@ -1,0 +1,85 @@
+# PR과 main push마다 백엔드·프런트를 검증한다 (NFR-05, D-13, D-34). 배포는 하지 않는다.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      # 테스트는 test 프로필(localhost:3306/eduhub_test)에 붙는다. 로컬은 D-14대로 로컬 MariaDB를 쓴다.
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: eduhub_test
+          MARIADB_USER: eduhub_ci
+          MARIADB_PASSWORD: ci-only-throwaway # 잡마다 새로 뜨는 CI 전용 컨테이너 계정(실제 비밀 아님)
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      DB_USERNAME: eduhub_ci
+      DB_PASSWORD: ci-only-throwaway
+      # EDUHUB_JWT_SECRET는 주지 않는다: test 프로필(allow-random-key=true)이 무작위 키를 쓴다.
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: 포맷 검사·테스트·서비스 계층 커버리지
+        run: ./gradlew spotlessCheck test jacocoTestCoverageVerification
+
+      - name: 테스트·커버리지 리포트 보관
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-reports
+          path: |
+            backend/build/reports/tests/
+            backend/build/reports/jacoco/
+          if-no-files-found: ignore
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      # frontend/CLAUDE.md: Node 22 기준으로 Vite 6·Vitest 3을 고정했다.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test -- --ci
+      - run: npm run build

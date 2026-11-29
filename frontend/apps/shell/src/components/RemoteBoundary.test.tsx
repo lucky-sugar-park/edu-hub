@@ -28,9 +28,7 @@ it("remote가 꺼져 있어 불러오지 못하면 안내 Alert를 보여 준다
     </RemoteBoundary>,
   );
 
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "과정 화면을(를) 불러오지 못했습니다",
-  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("과정 화면을(를) 불러오지 못했습니다");
 });
 
 it("inline이면 회차 행 안에 작은 안내만 보여 준다", async () => {

@@ -60,13 +60,16 @@ it("그 밖의 실패는 원래 에러를 돌려준다", async () => {
   expect(result.current.error).not.toBeInstanceOf(CourseNotFoundError);
 });
 
-it.each([Number.NaN, 0, -1, 1.5])("id가 %s이면 요청하지 않고 CourseNotFoundError를 돌려준다", (id) => {
-  const { result } = renderHook(() => useCourse(id));
+it.each([Number.NaN, 0, -1, 1.5])(
+  "id가 %s이면 요청하지 않고 CourseNotFoundError를 돌려준다",
+  (id) => {
+    const { result } = renderHook(() => useCourse(id));
 
-  expect(result.current.loading).toBe(false);
-  expect(result.current.error).toBeInstanceOf(CourseNotFoundError);
-  expect(getCourse).not.toHaveBeenCalled();
-});
+    expect(result.current.loading).toBe(false);
+    expect(result.current.error).toBeInstanceOf(CourseNotFoundError);
+    expect(getCourse).not.toHaveBeenCalled();
+  },
+);
 
 it("id가 바뀐 뒤 늦게 도착한 이전 응답은 무시한다", async () => {
   let resolveFirst: (value: GetCourseResponse) => void = () => {};

@@ -9,6 +9,7 @@
 ./gradlew test --tests "*HealthControllerTest"  # 테스트 하나만 실행
 ./gradlew spotlessApply                         # 포맷 적용
 ./gradlew check                                 # 테스트 + 포맷 검사
+./gradlew spotlessCheck test jacocoTestCoverageVerification  # CI와 같은 검증(서비스 계층 줄 커버리지 70%, D-34)
 ./gradlew bootRun --args="--spring.profiles.active=dev --server.port=8088"  # 다른 포트로 실행
 ```
 
