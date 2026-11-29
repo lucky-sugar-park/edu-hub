@@ -1,5 +1,8 @@
 # main에 backend가 바뀌어 병합되면 jar를 한 번 빌드하고, 사람이 승인하면 스테이징 PC에 배포한다(D-36).
-# 수동 실행(workflow_dispatch)은 빌드 없이 직전 버전으로 롤백하거나 보관된 특정 버전으로 배포한다. 운영 배포는 다루지 않는다.
+# 수동 실행(workflow_dispatch): 입력이 없으면 main 최신 커밋을 빌드해 배포한다(첫 배포 등).
+#   rollback이면 빌드 없이 직전 버전으로, version이면 빌드 없이 보관된 그 버전으로 배포한다. 운영 배포는 다루지 않는다.
+# 주의: shell: powershell(Windows PowerShell 5.1)은 러너가 만든 BOM 없는 UTF-8 임시 스크립트를 CP949로 읽는다.
+#   그래서 아래 powershell 블록에는 한글(주석 포함)을 쓰지 않는다. 한글은 BOM이 있는 scripts\staging\*.ps1 안에서만 쓴다.
 #
 # 스테이징 PC 준비(사람이 한 번): 저장소의 run\ 아래(git 제외)에 둔다
 #   self-hosted 러너: run\action-runner (라벨 eduhub-staging, 서비스 계정 NETWORK SERVICE)
@@ -20,11 +23,11 @@ on:
   workflow_dispatch:
     inputs:
       rollback:
-        description: "직전 버전으로 되돌린다 (한 단계만, 빌드 없음)"
+        description: "직전 버전으로 되돌린다 (한 단계만, 빌드 없음). 둘 다 비우면 main 최신 커밋을 빌드해 배포"
         type: boolean
         default: false
       version:
-        description: "보관된 버전(커밋 SHA 앞 12자리)으로 배포한다 (빌드 없음)"
+        description: "보관된 버전(커밋 SHA 앞 12자리)으로 배포한다 (빌드 없음). 둘 다 비우면 main 최신 커밋을 빌드해 배포"
         type: string
         default: ""
 
@@ -71,7 +74,9 @@ jobs:
               mode=version
               version=$IN_VERSION
             else
-              fail "수동 실행에는 rollback 또는 version 중 하나가 필요하다"
+              # 입력이 없으면 main 최신 커밋을 빌드해 배포한다(아직 보관된 버전이 없는 첫 배포도 이 방법으로)
+              mode=deploy
+              version=${SHA:0:12}
             fi
           fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
@@ -157,14 +162,14 @@ jobs:
           EDUHUB_WEB_ROOT: ${{ needs.plan.outputs.mode != 'rollback' && vars.EDUHUB_WEB_ROOT || '' }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if (-not $env:BACKEND_ROOT) { throw 'staging 변수 BACKEND_ROOT가 없다' }
-          if (-not $env:APP_URL) { throw 'staging 변수 APP_URL이 없다' }
+          if (-not $env:BACKEND_ROOT) { throw 'staging environment variable BACKEND_ROOT is not set (Settings > Environments > staging > Environment variables)' }
+          if (-not $env:APP_URL) { throw 'staging environment variable APP_URL is not set (Settings > Environments > staging > Environment variables)' }
           $p = @{ Root = $env:BACKEND_ROOT; HealthUrl = "$($env:APP_URL.TrimEnd('/'))/api/health" }
           switch ($env:MODE) {
             'deploy'   { $p.Jar = Join-Path $env:JAR_DIR "eduhub-$($env:VERSION).jar" }
             'version'  { $p.Version = $env:VERSION }
             'rollback' { $p.Rollback = $true }
-            default    { throw "알 수 없는 배포 방식: $($env:MODE)" }
+            default    { throw "unknown deploy mode: $($env:MODE)" }
           }
           & .\scripts\staging\deploy-backend.ps1 @p
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -178,6 +183,6 @@ jobs:
           $base = $env:APP_URL.TrimEnd('/')
           foreach ($path in '/api/health', '/api/v1/courses') {
             $r = Invoke-WebRequest -UseBasicParsing -Uri "$base$path" -TimeoutSec 15
-            if ($r.StatusCode -ne 200) { throw "$path 응답 $($r.StatusCode)" }
+            if ($r.StatusCode -ne 200) { throw "$path returned $($r.StatusCode)" }
             "$path -> $($r.StatusCode)"
           }
