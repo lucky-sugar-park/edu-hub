@@ -139,6 +139,18 @@ function Stop-App {
 
 function Start-App { Start-ScheduledTask -TaskName $TaskName; Log "$TaskName 을 시작했다" }
 
+# 앱을 멈춘 뒤에도 health 포트를 누가 쓰고 있으면 다른 프로그램이다. 그대로 시작하면 앱은 포트를 못 잡고 끝나는데,
+# 그 프로그램이 /api/health에 200을 주면 배포가 성공한 것처럼 보이므로 여기서 멈춘다(health 주소가 이 PC일 때만 검사)
+function Get-PortOwners {
+    $u = [Uri]$HealthUrl
+    if (@('localhost', '127.0.0.1', '[::1]', '::1') -notcontains $u.Host) { return @() }
+    $ids = @(Get-NetTCPConnection -LocalPort $u.Port -State Listen -ErrorAction SilentlyContinue | ForEach-Object { $_.OwningProcess } | Sort-Object -Unique)
+    return @($ids | ForEach-Object {
+        $p = Get-Process -Id $_ -ErrorAction SilentlyContinue
+        "PID $_ ($(if ($p) { $p.ProcessName } else { '알 수 없음' }))"
+    })
+}
+
 # /api/health가 200을 줄 때까지 기다린다. 프로세스가 먼저 끝나면 바로 실패로 본다
 function Wait-Healthy {
     $deadline = (Get-Date).AddSeconds($HealthTimeoutSec)
@@ -201,8 +213,15 @@ elseif (-not $Rollback) { Log '설정 값이 넘어오지 않아 기존 설정 �
 # --- 교체 ---
 try {
     Stop-App
+    $owners = @(Get-PortOwners)
+    if ($owners.Count -gt 0) {
+        throw "포트 $(([Uri]$HealthUrl).Port)를 다른 프로세스가 쓰고 있다: $($owners -join ', '). 그 프로세스를 멈추거나 스테이징 포트를 바꾼 뒤 다시 배포한다"
+    }
 } catch {
     if ($configChanged) { Restore-Config }
+    if ($addedRelease) { Remove-Item (ReleasePath $target) -Force -ErrorAction SilentlyContinue }
+    # 멈춘 이전 버전을 다시 시작해 둔다. 포트가 막혀 있으면 뜨지 못하므로, 포트를 비운 뒤 다시 배포한다
+    try { Start-App } catch { Log "이전 버전을 다시 시작하지 못했다: $($_.Exception.Message)" }
     throw
 }
 if (Test-Path $current) { Copy-Item $current $backup -Force } elseif (Test-Path $backup) { Remove-Item $backup -Force }
