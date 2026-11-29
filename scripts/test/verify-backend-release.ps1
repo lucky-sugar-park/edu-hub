@@ -214,6 +214,19 @@ try {
     while (-not $run -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1; $run = Get-Running }
     Check '포트 충돌 거부' "오류(포트 $Port 사용 중), 상태 current=$($v[8]) previous=$($v[7]) 그대로, 보관에 $($v[9]) 없음, 포트를 비우면 $($v[8]) 다시 실행" "$(if ($r.ok) {'성공(잘못)'} else {"오류: $($r.error)"}), $st, 보관=$rel, 그 뒤 $(Describe $run)" `
         ((-not $r.ok) -and $r.error -match "포트 $Port" -and $st -eq "current=$($v[8]), previous=$($v[7])" -and $rel -eq $relBefore -and $run.version -eq $v[8])
+
+    Write-Host '== 12. 배포 이력(state\deploy-history.log): 교체를 시도한 배포마다 한 줄'
+    $historyFile = Join-Path $root 'state\deploy-history.log'
+    $lines = @(if (Test-Path $historyFile) { Get-Content $historyFile })
+    $got = ($lines | ForEach-Object { $f = $_ -split "`t"; "$($f[1]):$($f[2]):$($f[4])" }) -join ' '
+    $expect = (@(
+            "deploy:$($v[1]):success", "deploy:$($v[2]):success", "rollback:$($v[1]):success", "deploy:$($v[3]):success",
+            "deploy:$($broken):failed-restored", "version:$($v[2]):success",
+            "deploy:$($v[5]):success", "deploy:$($v[6]):success", "deploy:$($v[7]):success", "deploy:$($v[8]):success",
+            "deploy:$($v[9]):refused-port-in-use") -join ' ')
+    $fromOk = $lines.Count -ge 2 -and ($lines[1] -split "`t")[3] -eq "from=$($v[1])"
+    Check '배포 이력 기록' "11줄(방식:버전:결과) $expect, 2번째 줄 from=$($v[1])" "$($lines.Count)줄 $got, 2번째 줄 $(if ($lines.Count -ge 2) { ($lines[1] -split "`t")[3] })" `
+        ($got -eq $expect -and $fromOk)
 } finally {
     Write-Host '== 정리: 테스트 작업과 임시 폴더 삭제'
     if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
