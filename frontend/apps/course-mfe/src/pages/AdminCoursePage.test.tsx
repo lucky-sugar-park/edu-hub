@@ -237,7 +237,12 @@ it("종료된 과정은 수정, 종료, 회차 등록을 막는다", () => {
 });
 
 it("목록을 불러오지 못하면 에러를 보여 준다", () => {
-  mockedUseCourses.mockReturnValue({ data: null, loading: false, error: new Error("x"), reload: vi.fn() });
+  mockedUseCourses.mockReturnValue({
+    data: null,
+    loading: false,
+    error: new Error("x"),
+    reload: vi.fn(),
+  });
 
   renderWithProviders(<AdminCoursePage />);
 

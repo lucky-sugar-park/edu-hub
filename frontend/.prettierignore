@@ -1,0 +1,6 @@
+# 생성 코드와 빌드 결과는 포맷 검사에서 뺀다
+packages/api-client/src/generated/
+**/dist/
+**/.vite/
+**/coverage/
+package-lock.json

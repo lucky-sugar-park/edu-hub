@@ -1,5 +1,6 @@
 plugins {
     java
+    jacoco
     id("org.springframework.boot") version "3.5.16"
     id("io.spring.dependency-management") version "1.1.7"
     id("com.diffplug.spotless") version "8.11.0"
@@ -36,6 +37,44 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    finalizedBy(tasks.jacocoTestReport)
+}
+
+// 커버리지 (NFR-05, D-34)
+jacoco {
+    toolVersion = "0.8.16"
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+
+// 서비스 계층 = 이름이 *Service로 끝나는 클래스 + VacancyFiller. 합친 줄 커버리지 70% 미만이면 실패한다.
+val serviceLayerClasses =
+    listOf(
+        "com/example/eduhub/**/*Service.class",
+        "com/example/eduhub/enrollment/VacancyFiller.class",
+    )
+
+tasks.jacocoTestCoverageVerification {
+    dependsOn(tasks.test)
+    classDirectories.setFrom(
+        sourceSets.main.get().output.classesDirs.asFileTree.matching { include(serviceLayerClasses) },
+    )
+    violationRules {
+        rule {
+            element = "BUNDLE"
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = "0.70".toBigDecimal()
+            }
+        }
+    }
 }
 
 tasks.bootRun {

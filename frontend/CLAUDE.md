@@ -48,6 +48,7 @@ npm run dev                           # shell 실행(3000, /api는 localhost:808
 npm run dev -w apps/course-mfe        # remote(3001). 화면을 보려면 shell과 두 remote를 모두 띄운다
 npm run dev -w apps/enrollment-mfe    # remote(3002)
 npm test                              # 모든 workspace 테스트
+npm run lint                          # 포맷 검사(prettier --check, 생성 코드 제외). CI도 돌린다(D-34)
 npm run build                         # 모든 workspace 빌드
 npm run generate:api                  # 실행 중인 백엔드(8085)의 스펙으로 클라이언트 생성
 ```

@@ -119,7 +119,6 @@ it("그 밖의 실패는 불러오지 못했다고 알린다", () => {
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
 });
 
-
 it("renderSessionAction이 없으면 신청 열을 그리지 않는다", () => {
   givenCourse(course());
 
