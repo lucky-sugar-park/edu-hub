@@ -1,8 +1,9 @@
-﻿# scripts/deploy-backend.ps1 — 스테이징 PC에서 백엔드 jar를 교체하고, /api/health가 응답하지 않으면 이전 버전과 이전 설정으로 되돌린다(D-36)
+﻿# scripts/staging/deploy-backend.ps1 — 스테이징 PC에서 백엔드 jar를 교체하고, /api/health가 응답하지 않으면 이전 버전과 이전 설정으로 되돌린다(D-36)
+# 스테이징 배포 잡(.github/workflows/deploy-backend.yml)의 러너가 실행한다. 사람은 런북대로만 실행한다. 로컬 개발용이 아니다(로컬은 scripts/local/).
 # 사용 (Windows PowerShell 5.1 이상, 셋 중 하나):
-#   .\scripts\deploy-backend.ps1 -Root .\run\staging-backend -Jar .\eduhub-1a2b3c4d5e6f.jar   # 새 버전 배포
-#   .\scripts\deploy-backend.ps1 -Root .\run\staging-backend -Version 1a2b3c4d5e6f            # 보관된 버전으로 배포
-#   .\scripts\deploy-backend.ps1 -Root .\run\staging-backend -Rollback                        # 직전 버전으로 (한 단계만)
+#   .\scripts\staging\deploy-backend.ps1 -Root .\run\staging-backend -Jar .\eduhub-1a2b3c4d5e6f.jar   # 새 버전 배포
+#   .\scripts\staging\deploy-backend.ps1 -Root .\run\staging-backend -Version 1a2b3c4d5e6f            # 보관된 버전으로 배포
+#   .\scripts\staging\deploy-backend.ps1 -Root .\run\staging-backend -Rollback                        # 직전 버전으로 (한 단계만)
 # 설정: 환경 변수 DB_URL, DB_USERNAME, DB_PASSWORD, EDUHUB_JWT_SECRET, EDUHUB_WEB_ROOT가 모두 있으면 <Root>\config\application.properties를
 #   새로 쓴다. 하나도 없으면 기존 파일을 그대로 쓴다(사람이 런북대로 실행할 때). 일부만 있으면 반쪽 설정이 되므로 아무것도 바꾸지 않고 멈춘다.
 # 폴더: <Root>\current.jar(실행 중), releases\eduhub-<버전>.jar(최근 -Keep개), state\deploy-state.json, config\application.properties(.prev)
@@ -98,7 +99,7 @@ function Write-Config {
     New-Item -ItemType Directory -Force -Path $configDir | Out-Null
     if (Test-Path $config) { Copy-Item $config $configPrev -Force; Protect-File $configPrev }
     elseif (Test-Path $configPrev) { Remove-Item $configPrev -Force }
-    $lines = @('# deploy-backend.ps1가 쓴다. 직접 고치면 다음 배포 때 덮어쓴다')
+    $lines = @('# scripts/staging/deploy-backend.ps1가 쓴다. 직접 고치면 다음 배포 때 덮어쓴다')
     foreach ($k in $configKeys) { $lines += "$k=$(ConvertTo-PropertyValue ([Environment]::GetEnvironmentVariable($k)))" }
     $tmp = "$config.tmp"
     Set-Content -Path $tmp -Value $lines -Encoding ASCII
@@ -114,7 +115,7 @@ function Restore-Config {
 
 function Get-Task {
     $t = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    if (-not $t) { throw "작업 스케줄러 작업 $TaskName 이 없다 (scripts\register-backend-task.ps1로 먼저 등록)" }
+    if (-not $t) { throw "작업 스케줄러 작업 $TaskName 이 없다 (scripts\staging\register-backend-task.ps1로 먼저 등록)" }
     return $t
 }
 

@@ -1,4 +1,4 @@
-﻿# scripts/test/verify-backend-release.ps1 — 배포 스크립트(deploy-backend.ps1, register-backend-task.ps1)를 이 PC에서 실제로 실행해 본다(D-36)
+﻿# scripts/test/verify-backend-release.ps1 — 스테이징 배포 스크립트(scripts/staging/의 deploy-backend.ps1, register-backend-task.ps1)를 이 PC에서 실제로 실행해 본다(D-36)
 # 사용 (일반 PowerShell, 관리자 불필요): .\scripts\test\verify-backend-release.ps1 [-Port 18089] [-JdkHome <JDK 폴더>]
 # 하는 일: 임시 폴더에 Root를 만들고, /api/health만 응답하는 작은 테스트용 jar를 버전별로 빌드하고,
 #   현재 사용자로 테스트 작업(EduHubBackend-Test, 로그온 중에만 실행)을 등록해 배포·롤백·자동 복구·보관 정리를 차례로 확인한다.
@@ -9,9 +9,9 @@ param(
     [string]$JdkHome
 )
 $ErrorActionPreference = 'Stop'
-$scriptsDir = Split-Path $PSScriptRoot -Parent
-$deployScript = Join-Path $scriptsDir 'deploy-backend.ps1'
-$registerScript = Join-Path $scriptsDir 'register-backend-task.ps1'
+$stagingDir = Join-Path (Split-Path $PSScriptRoot -Parent) 'staging'
+$deployScript = Join-Path $stagingDir 'deploy-backend.ps1'
+$registerScript = Join-Path $stagingDir 'register-backend-task.ps1'
 $healthUrl = "http://127.0.0.1:$Port/api/health"
 $resultFile = Join-Path $env:TEMP 'eduhub-backend-release-test.md'
 

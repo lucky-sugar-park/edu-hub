@@ -1,6 +1,6 @@
-﻿# scripts/register-backend-task.ps1 — 스테이징 PC에 백엔드 실행 작업(작업 스케줄러)을 등록한다. 사람이 한 번 실행한다(D-36)
+﻿# scripts/staging/register-backend-task.ps1 — 스테이징 PC에 백엔드 실행 작업(작업 스케줄러)을 등록한다. 사람이 한 번 실행한다(D-36)
 # 사용 (관리자 PowerShell, 저장소 루트에서):
-#   .\scripts\register-backend-task.ps1 -Root .\run\staging-backend -WebRoot .\run\web [-UserId 'NT AUTHORITY\LOCAL SERVICE'] [-Java <java.exe>]
+#   .\scripts\staging\register-backend-task.ps1 -Root .\run\staging-backend -WebRoot .\run\staging-web [-UserId 'NT AUTHORITY\LOCAL SERVICE'] [-Java <java.exe>]
 # 작업: java -jar <Root>\current.jar --spring.profiles.active=staging, 작업 폴더 <Root>(그래서 <Root>\config\application.properties를 읽는다)
 # 실행 계정(-UserId):
 #   서비스 계정(LOCAL SERVICE 기본, NETWORK SERVICE, SYSTEM) → 비밀번호 없이 PC 시작 때 실행
@@ -22,7 +22,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1은 [Parameter()]가 있는 스크립트의 param 기본값 계산 때 $PSScriptRoot가 비어 있으므로 본문에서 정한다
-if (-not $RunnerDir) { $RunnerDir = Join-Path $PSScriptRoot '..\run\action-runner' }
+if (-not $RunnerDir) { $RunnerDir = Join-Path $PSScriptRoot '..\..\run\action-runner' }
 
 function Get-Sid([string]$Account) {
     try { return (New-Object Security.Principal.NTAccount $Account).Translate([Security.Principal.SecurityIdentifier]).Value }
@@ -79,7 +79,7 @@ $action = New-ScheduledTaskAction -Execute $Java `
 # 기본 실행 시간 제한(72시간)을 없애고, 비정상 종료하면 1분 뒤 세 번까지 다시 시작한다
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew `
     -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-$description = 'EduHub 백엔드(staging). scripts\deploy-backend.ps1가 멈추고 current.jar를 바꾼 뒤 다시 시작한다'
+$description = 'EduHub 백엔드(staging). scripts\staging\deploy-backend.ps1가 멈추고 current.jar를 바꾼 뒤 다시 시작한다'
 
 if ($serviceAccounts.ContainsKey($UserId)) {
     $principal = New-ScheduledTaskPrincipal -UserId $serviceAccounts[$UserId] -LogonType ServiceAccount
@@ -104,4 +104,4 @@ if ($RunnerAccount) {
     Write-Host "러너 계정 $RunnerAccount 에 작업 시작·중지 권한과 $Root 수정 권한을 줬다"
 }
 Write-Host "등록 완료: $TaskName ($UserId) -> $Java -jar $Root\current.jar --spring.profiles.active=staging"
-Write-Host '처음에는 current.jar가 없으므로 deploy-backend.ps1로 첫 배포를 하면 시작된다'
+Write-Host '처음에는 current.jar가 없으므로 scripts\staging\deploy-backend.ps1로 첫 배포를 하면 시작된다'
