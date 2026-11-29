@@ -1,0 +1,170 @@
+# main에 frontend가 바뀌어 병합되면 바뀐 MFE만 빌드하고, 사람이 승인하면 스테이징 PC의 화면 폴더에 배포한다(D-37).
+# 수동 실행(workflow_dispatch)은 앱(all 또는 하나)을 골라 다시 빌드·배포하거나, rollback이면 빌드 없이 직전 버전으로 되돌린다(한 단계).
+# 백엔드 배포는 deploy-backend.yml(D-36)이 맡고, 운영 배포는 다루지 않는다.
+#
+# 스테이징 PC: 러너 run\action-runner(라벨 eduhub-staging), 화면 폴더 run\staging-web(run\web은 로컬 개발용).
+# GitHub environment "staging": 필수 승인자, 배포 브랜치 main으로 제한,
+#   변수 FRONTEND_WEB_ROOT(절대 경로, 예: D:\Source\claude-code\Projects\edu-hub\run\staging-web. 백엔드의 EDUHUB_WEB_ROOT와 같은 값)·APP_URL.
+name: Deploy frontend (staging)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "배포할 앱"
+        type: choice
+        options: [all, shell, course-mfe, enrollment-mfe]
+        default: all
+      rollback:
+        description: "빌드 없이 직전 버전으로 되돌린다 (한 단계만)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# 배포는 동시에 하나만 하고, 진행 중인 배포는 중간에 끊지 않는다
+concurrency:
+  group: deploy-frontend-staging
+  cancel-in-progress: false
+
+jobs:
+  # 배포 방식(deploy/rollback)과 대상 앱을 정한다. 순서는 remote 먼저, shell 마지막
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      apps: ${{ steps.plan.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # push 직전 커밋과 비교하려면 이력이 필요하다
+
+      - id: plan
+        name: 배포 방식과 대상 앱 결정
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          IN_APP: ${{ inputs.app }}
+          IN_ROLLBACK: ${{ inputs.rollback }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          if [ "$EVENT" = "push" ]; then
+            mode=deploy
+            apps=$(bash scripts/staging/changed-frontend-apps.sh "$BEFORE" "$SHA")
+          else
+            [ "$REF" = "refs/heads/main" ] || fail "수동 배포는 main에서만 실행한다 (현재: $REF)"
+            if [ "$IN_ROLLBACK" = "true" ]; then mode=rollback; else mode=deploy; fi
+            case "$IN_APP" in
+              all) apps='["course-mfe","enrollment-mfe","shell"]' ;;
+              shell | course-mfe | enrollment-mfe) apps="[\"$IN_APP\"]" ;;
+              *) fail "알 수 없는 앱: $IN_APP" ;;
+            esac
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
+          echo "배포 방식: $mode, 대상 앱: $apps"
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.mode == 'deploy' && needs.changes.outputs.apps != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        app: ${{ fromJSON(needs.changes.outputs.apps) }}
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      APP: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # frontend/CLAUDE.md: Node 22 기준으로 Vite 6·Vitest 3을 고정했다.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      - name: 앱 테스트
+        run: npm test -w "apps/$APP"
+
+      # 한 주소 배포용 빌드: remote는 /mfe/<이름>/ 아래, shell은 그 remoteEntry.js를 부른다
+      - name: 배포용 빌드
+        run: npm run build:deploy -w "apps/$APP"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frontend-${{ matrix.app }}
+          path: frontend/apps/${{ matrix.app }}/dist
+          retention-days: 30
+          if-no-files-found: error
+
+  deploy:
+    needs: [changes, build]
+    # 롤백은 build를 건너뛰므로 skipped도 받아 준다. build 중 하나라도 실패하면 아무 앱도 배포하지 않는다
+    if: >-
+      always() && needs.changes.result == 'success' && needs.changes.outputs.apps != '[]' &&
+      (needs.build.result == 'success' ||
+       (needs.build.result == 'skipped' && needs.changes.outputs.mode == 'rollback'))
+    runs-on: [self-hosted, windows, eduhub-staging]
+    environment: staging
+    timeout-minutes: 15
+    steps:
+      # 스테이징 배포 스크립트만 필요하다
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/staging
+
+      - name: 빌드 결과물 받기
+        if: needs.changes.outputs.mode == 'deploy'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: frontend-*
+          path: ${{ runner.temp }}/frontend # 결과물마다 frontend-<앱> 폴더로 받는다
+
+      - name: 배포
+        shell: powershell
+        env:
+          MODE: ${{ needs.changes.outputs.mode }}
+          APPS: ${{ needs.changes.outputs.apps }}
+          ART_DIR: ${{ runner.temp }}/frontend
+          FRONTEND_WEB_ROOT: ${{ vars.FRONTEND_WEB_ROOT }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 비어 있으면 스크립트 기본값(로컬 개발 폴더 run\web)에 배포되므로 반드시 막는다
+          if (-not $env:FRONTEND_WEB_ROOT) { throw 'staging 변수 FRONTEND_WEB_ROOT가 없다' }
+          foreach ($app in @($env:APPS | ConvertFrom-Json)) {
+            if ($env:MODE -eq 'rollback') {
+              & .\scripts\staging\deploy-frontend.ps1 -App $app -WebRoot $env:FRONTEND_WEB_ROOT -Rollback
+            } else {
+              & .\scripts\staging\deploy-frontend.ps1 -App $app -Source (Join-Path $env:ART_DIR "frontend-$app") -WebRoot $env:FRONTEND_WEB_ROOT
+            }
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
+      - name: 스모크 테스트
+        shell: powershell
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:APP_URL) { throw 'staging 변수 APP_URL이 없다' }
+          $base = $env:APP_URL.TrimEnd('/')
+          foreach ($path in '/', '/courses', '/mfe/course/remoteEntry.js', '/mfe/enrollment/remoteEntry.js', '/api/v1/courses') {
+            $r = Invoke-WebRequest -UseBasicParsing -Uri "$base$path" -TimeoutSec 15
+            if ($r.StatusCode -ne 200) { throw "$path 응답 $($r.StatusCode)" }
+            "$path -> $($r.StatusCode)"
+          }
