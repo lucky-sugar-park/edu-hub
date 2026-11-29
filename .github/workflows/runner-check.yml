@@ -19,7 +19,7 @@ jobs:
           "Workdir: $(Get-Location)"
           "PS:      $($PSVersionTable.PSVersion)"
 
-      - name: 2. Prerequisites from 7-1 step 3 - Java 21, EduHubBackend task
+      - name: 2. Prerequisites from 7-1 step 3 - Java 25, EduHubBackend task
         shell: powershell
         run: |
           $ok = $true
