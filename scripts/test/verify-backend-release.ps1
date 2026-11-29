@@ -95,7 +95,7 @@ function New-StubJar([string]$Version, [string]$Mode = 'ok') {
 }
 
 $v = @{}
-foreach ($n in 1, 2, 3, 5, 6, 7, 8) { $v[$n] = 'a0000000000' + $n }
+foreach ($n in 1, 2, 3, 5, 6, 7, 8, 9) { $v[$n] = 'a0000000000' + $n }
 $broken = 'b00000000004'
 $jar = @{}
 foreach ($n in $v.Keys) { $jar[$n] = New-StubJar $v[$n] }
@@ -199,6 +199,21 @@ try {
     $expectRel = (@($v[2], $v[5], $v[6], $v[7], $v[8]) | Sort-Object) -join ','
     Check '보관 정리 (최근 5개)' "4번 모두 성공, 실행 $($v[8]), current=$($v[8]) previous=$($v[7]), 보관=$expectRel" "$(if ($allOk) {'모두 성공'} else {'실패 있음'}), $(Describe $run), $st, 보관=$rel" `
         ($allOk -and $run.version -eq $v[8] -and $st -eq "current=$($v[8]), previous=$($v[7])" -and $rel -eq $expectRel)
+
+    Write-Host '== 11. 다른 프로세스가 포트를 쓰는 중 → 배포 거부 (다른 앱의 health 응답에 속지 않게)'
+    Stop-ScheduledTask -TaskName $TaskName
+    $deadline = (Get-Date).AddSeconds(20)
+    while ((Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+    $squatter = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $Port); $squatter.Start()   # 이 PowerShell이 포트를 차지한다
+    try {
+        $relBefore = Get-Releases
+        $r = Invoke-Deploy @{ Jar = $jar[9] } $null; $st = Get-State; $rel = Get-Releases
+    } finally { $squatter.Stop() }
+    Start-ScheduledTask -TaskName $TaskName   # 포트를 비운 뒤 이전 버전을 다시 띄운다
+    $run = $null; $deadline = (Get-Date).AddSeconds(20)
+    while (-not $run -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1; $run = Get-Running }
+    Check '포트 충돌 거부' "오류(포트 $Port 사용 중), 상태 current=$($v[8]) previous=$($v[7]) 그대로, 보관에 $($v[9]) 없음, 포트를 비우면 $($v[8]) 다시 실행" "$(if ($r.ok) {'성공(잘못)'} else {"오류: $($r.error)"}), $st, 보관=$rel, 그 뒤 $(Describe $run)" `
+        ((-not $r.ok) -and $r.error -match "포트 $Port" -and $st -eq "current=$($v[8]), previous=$($v[7])" -and $rel -eq $relBefore -and $run.version -eq $v[8])
 } finally {
     Write-Host '== 정리: 테스트 작업과 임시 폴더 삭제'
     if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
