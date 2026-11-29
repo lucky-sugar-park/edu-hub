@@ -1,0 +1,23 @@
+# 스테이징 프로필 (NFR-06, D-35). 값은 서버의 환경 변수로만 주고 기본값을 두지 않는다.
+# .env를 읽지 않는다(spring.config.import 없음). 운영(application-prod.yml)과 같은 구성을 유지한다.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+eduhub:
+  auth:
+    # EDUHUB_JWT_SECRET이 없으면 기동하지 않는다(무작위 키 금지, D-33)
+    allow-random-key: false
+
+# API 문서(Swagger UI와 /v3/api-docs 스펙)를 노출하지 않는다. 클라이언트 생성은 dev에서 한다
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: INFO
