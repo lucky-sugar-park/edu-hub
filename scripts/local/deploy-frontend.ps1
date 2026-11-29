@@ -1,5 +1,6 @@
-﻿# scripts/deploy-frontend.ps1 — 빌드한 MFE 하나를 화면 폴더(기본: 프로젝트 루트의 run\web)에 배포(교체)하거나 직전 버전으로 되돌린다
-# 사용: .\scripts\deploy-frontend.ps1 -App course-mfe [-Source <빌드 폴더>] [-WebRoot <화면 폴더>] [-Rollback]   (Windows PowerShell 5.1 이상)
+﻿# scripts/local/deploy-frontend.ps1 — 로컬 개발용: 빌드한 MFE 하나를 화면 폴더(기본: 프로젝트 루트의 run\web)에 배포(교체)하거나 직전 버전으로 되돌린다
+# run\web은 dev 프로필 백엔드(bootRun)가 제공하는 화면 폴더다. 스테이징 화면(run\staging-web)은 scripts/staging/ 쪽이 맡는다.
+# 사용: .\scripts\local\deploy-frontend.ps1 -App course-mfe [-Source <빌드 폴더>] [-WebRoot <화면 폴더>] [-Rollback]   (Windows PowerShell 5.1 이상)
 param(
     [Parameter(Mandatory = $true)][ValidateSet('shell', 'course-mfe', 'enrollment-mfe')][string]$App,
     [string]$Source,                                   # 기본: frontend\apps\<App>\dist
@@ -8,7 +9,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1은 [Parameter()]가 있는 스크립트의 param 기본값 계산 때 $PSScriptRoot가 비어 있으므로 본문에서 정한다
-if (-not $WebRoot) { $WebRoot = Join-Path $PSScriptRoot '..\run\web' }
+if (-not $WebRoot) { $WebRoot = Join-Path $PSScriptRoot '..\..\run\web' }
 
 $target = @{ 'shell' = 'shell'; 'course-mfe' = 'mfe\course'; 'enrollment-mfe' = 'mfe\enrollment' }[$App]
 $dest = Join-Path $WebRoot $target
@@ -31,7 +32,7 @@ if ($Rollback) {
     exit 0
 }
 
-if (-not $Source) { $Source = Join-Path $PSScriptRoot "..\frontend\apps\$App\dist" }
+if (-not $Source) { $Source = Join-Path $PSScriptRoot "..\..\frontend\apps\$App\dist" }
 $entry = if ($App -eq 'shell') { 'index.html' } else { 'remoteEntry.js' }
 if (-not (Test-Path (Join-Path $Source $entry))) { throw "빌드 결과가 없습니다: $Source\$entry (npm run build:deploy 먼저)" }
 

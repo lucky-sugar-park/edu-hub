@@ -35,7 +35,7 @@ jobs:
           if ($task) {
             "task: EduHubBackend ($($task.State)), runs as $($task.Principal.UserId)"
           } else {
-            "task: EduHubBackend NOT FOUND (or this account cannot see it) - run scripts\register-backend-task.ps1"
+            "task: EduHubBackend NOT FOUND (or this account cannot see it) - run scripts\staging\register-backend-task.ps1"
             $ok = $false
           }
           if (-not $ok) { exit 1 }

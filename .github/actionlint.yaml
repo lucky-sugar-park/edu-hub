@@ -1,0 +1,4 @@
+# actionlint 설정: 스테이징 PC의 self-hosted 러너 라벨(D-36)
+self-hosted-runner:
+  labels:
+    - eduhub-staging
