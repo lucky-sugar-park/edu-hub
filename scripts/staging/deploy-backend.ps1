@@ -6,7 +6,8 @@
 #   .\scripts\staging\deploy-backend.ps1 -Root .\run\staging-backend -Rollback                        # 직전 버전으로 (한 단계만)
 # 설정: 환경 변수 DB_URL, DB_USERNAME, DB_PASSWORD, EDUHUB_JWT_SECRET, EDUHUB_WEB_ROOT가 모두 있으면 <Root>\config\application.properties를
 #   새로 쓴다. 하나도 없으면 기존 파일을 그대로 쓴다(사람이 런북대로 실행할 때). 일부만 있으면 반쪽 설정이 되므로 아무것도 바꾸지 않고 멈춘다.
-# 폴더: <Root>\current.jar(실행 중), releases\eduhub-<버전>.jar(최근 -Keep개), state\deploy-state.json, config\application.properties(.prev)
+# 폴더: <Root>\current.jar(실행 중), releases\eduhub-<버전>.jar(최근 -Keep개), state\deploy-state.json(current·previous),
+#   state\deploy-history.log(배포 이력), config\application.properties(.prev). 절차는 docs/runbook.md
 param(
     [Parameter(Mandatory = $true)][string]$Root,
     [string]$Jar,
@@ -31,6 +32,7 @@ $configDir = Join-Path $Root 'config'
 $current = Join-Path $Root 'current.jar'
 $backup = Join-Path $Root 'current.jar.bak'
 $stateFile = Join-Path $stateDir 'deploy-state.json'
+$historyFile = Join-Path $stateDir 'deploy-history.log'   # 배포마다 한 줄씩 덧붙인다(롤백할 버전 찾기용)
 $config = Join-Path $configDir 'application.properties'
 $configPrev = "$config.prev"
 $configKeys = 'DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'EDUHUB_JWT_SECRET', 'EDUHUB_WEB_ROOT'
@@ -50,6 +52,21 @@ function Write-State([hashtable]$S) {
     $tmp = "$stateFile.tmp"
     ([pscustomobject]@{ current = $S.current; previous = $S.previous } | ConvertTo-Json) | Set-Content -Path $tmp -Encoding ASCII
     Move-Item -Path $tmp -Destination $stateFile -Force
+}
+
+# 이력 한 줄(탭 구분): 시각  방식(deploy|version|rollback)  대상 버전  from=배포 전 버전  결과  by=실행 계정  메모
+# 결과: success, failed-restored(이전 버전으로 자동 복구), failed-not-recovered(복구했지만 응답 없음),
+#       failed-no-previous(첫 배포라 복구할 jar 없음), refused-port-in-use(다른 프로세스가 포트 사용), failed-stop(작업을 멈추지 못함)
+# 교체를 시작하기 전에 멈춘 경우(입력 오류, 반쪽 설정, 없는 버전)는 아무것도 바꾸지 않았으므로 남기지 않는다
+function Write-History([string]$Result, [string]$Note = '') {
+    try {
+        New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
+        $mode = if ($Rollback) { 'rollback' } elseif ($Version) { 'version' } else { 'deploy' }
+        $from = if ($fromVersion) { $fromVersion } else { '-' }
+        $by = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+        $line = "$((Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz'))`t$mode`t$target`tfrom=$from`t$Result`tby=$by`t$Note"
+        Add-Content -Path $historyFile -Value $line -Encoding UTF8
+    } catch { Log "이력을 남기지 못했다: $($_.Exception.Message)" }
 }
 
 # .properties 값: \ 는 \\ 로, ASCII 밖 문자는 \uXXXX로 바꿔 인코딩 문제를 없앤다. 줄바꿈은 허용하지 않는다
@@ -181,6 +198,7 @@ if (-not $Rollback) { $configGiven = Test-ConfigProvided }   # 반쪽 설정이�
 $null = Get-Task
 New-Item -ItemType Directory -Force -Path $releases | Out-Null
 $state = Read-State
+$fromVersion = $state.current
 $addedRelease = $false
 if ($Jar) {
     if (-not (Test-Path $Jar)) { throw "jar가 없다: $Jar" }
@@ -211,6 +229,7 @@ if ($configGiven) {
 elseif (-not $Rollback) { Log '설정 값이 넘어오지 않아 기존 설정 파일을 그대로 쓴다' }
 
 # --- 교체 ---
+$owners = @()
 try {
     Stop-App
     $owners = @(Get-PortOwners)
@@ -218,6 +237,7 @@ try {
         throw "포트 $(([Uri]$HealthUrl).Port)를 다른 프로세스가 쓰고 있다: $($owners -join ', '). 그 프로세스를 멈추거나 스테이징 포트를 바꾼 뒤 다시 배포한다"
     }
 } catch {
+    if ($owners.Count -gt 0) { Write-History 'refused-port-in-use' ($owners -join ', ') } else { Write-History 'failed-stop' }
     if ($configChanged) { Restore-Config }
     if ($addedRelease) { Remove-Item (ReleasePath $target) -Force -ErrorAction SilentlyContinue }
     # 멈춘 이전 버전을 다시 시작해 둔다. 포트가 막혀 있으면 뜨지 못하므로, 포트를 비운 뒤 다시 배포한다
@@ -234,6 +254,7 @@ if (Wait-Healthy) {
     Write-State $state
     if (Test-Path $backup) { Remove-Item $backup -Force }
     Remove-OldReleases $state
+    Write-History 'success'
     Log "완료: $target 실행 중 (직전 버전: $(if ($state.previous) { $state.previous } else { '없음' }))"
     exit 0
 }
@@ -246,9 +267,15 @@ if ($addedRelease) { Remove-Item (ReleasePath $target) -Force; Log "응답하지
 if (Test-Path $backup) {
     Move-Item $backup $current -Force
     Start-App
-    if (Wait-Healthy) { Write-Error "배포 실패: $target 이 응답하지 않아 이전 버전($(if ($state.current) { $state.current } else { '기록 없음' }))으로 복구했다" -ErrorAction Continue }
-    else { Write-Error '배포 실패, 이전 버전으로 복구했지만 health 응답도 없다. 사람이 확인해야 한다' -ErrorAction Continue }
+    if (Wait-Healthy) {
+        Write-History 'failed-restored'
+        Write-Error "배포 실패: $target 이 응답하지 않아 이전 버전($(if ($state.current) { $state.current } else { '기록 없음' }))으로 복구했다" -ErrorAction Continue
+    } else {
+        Write-History 'failed-not-recovered'
+        Write-Error '배포 실패, 이전 버전으로 복구했지만 health 응답도 없다. 사람이 확인해야 한다' -ErrorAction Continue
+    }
 } else {
+    Write-History 'failed-no-previous'
     Write-Error "배포 실패: $target 이 응답하지 않았고 되돌릴 이전 jar가 없다(첫 배포)" -ErrorAction Continue
 }
 exit 1
