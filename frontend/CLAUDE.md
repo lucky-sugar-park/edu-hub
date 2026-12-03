@@ -53,7 +53,7 @@ npm run build                         # 모든 workspace 빌드
 npm run generate:api                  # 실행 중인 백엔드(8085)의 스펙으로 클라이언트 생성
 ```
 
-배포본(한 주소)은 앱마다 `npm run build:deploy -w apps/<앱>` 뒤 `scripts/deploy-frontend.ps1 -App <shell|course-mfe|enrollment-mfe>`로 `run/web`에 놓는다.
+배포본(한 주소)은 앱마다 `npm run build:deploy -w apps/<앱>` 뒤 `scripts/local/deploy-frontend.ps1 -App <shell|course-mfe|enrollment-mfe>`로 `run/web`에 놓는다. 이 스크립트와 `run/web`은 로컬 개발용이다. 스테이징 배포 스크립트는 `scripts/staging/`(러너가 실행)에, 스테이징 화면은 `run/staging-web`에 두며 서로 섞지 않는다(D-36). 스테이징 화면 배포는 main에 병합되면 `.github/workflows/deploy-frontend.yml`이 바뀐 앱만 빌드해 승인 뒤 배포한다. 바뀐 앱 판단 규칙은 `scripts/staging/changed-frontend-apps.sh`에 있고 `bash scripts/test/test-changed-frontend-apps.sh`로 시험한다(D-37).
 
 다른 포트의 백엔드로 확인할 때는 커밋되는 설정을 고치지 않고 실행 인자와 환경 변수만 바꾼다(`.claude/launch.json`의 `backend-8088`, `shell-8088` 참고).
 
